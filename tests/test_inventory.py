@@ -631,6 +631,48 @@ class LabelPngTests(TestCase):
         with self.assertRaises(ValueError):
             code128_bits("ä")
 
+    def test_cable_flag_geometry(self):
+        """The page is the flag only: two faces, the second upside down."""
+        size = LABEL_SIZES["cable-flag"]
+        self.assertEqual((size.width_mm, size.height_mm), (45, 30))
+        for code in (CODE_QR, CODE_BARCODE):
+            png = render_label_png("http://testserver/i/7/", "Patch cable", "#0007", "", size, code=code)
+            img = Image.open(BytesIO(png)).convert("L")
+            face_h = mm_to_px(15)
+            flag_h = mm_to_px(30)
+            face_a = img.crop((0, 0, img.width, face_h - 1))
+            face_b = img.crop((0, face_h + 1, img.width, flag_h)).rotate(180)
+            self.assertIsNotNone(face_a.point(lambda v: 255 if v < 128 else 0).getbbox(), code)
+            # Face B is face A turned 180° (fold line excluded).
+            diff = sum(
+                1 for a, b in zip(face_a.getdata(), face_b.crop((0, 0, *face_a.size)).getdata())
+                if (a < 128) != (b < 128)
+            )
+            self.assertLess(diff, face_a.width * 3, code)
+            self.assertEqual(img.height, flag_h, code)
+
+    def test_cable_flag_codes_are_large_enough_to_scan(self):
+        size = LABEL_SIZES["cable-flag"]
+        url = "https://ostinv.astro.physik.uni-potsdam.de/i/1042/"
+        for code, min_w in ((CODE_QR, mm_to_px(10)), (CODE_BARCODE, mm_to_px(30))):
+            png = render_label_png(url, "Patch cable", "#1042", "", size, code=code, barcode_data="#1042")
+            face = Image.open(BytesIO(png)).convert("L").crop((0, 0, size.width_px, mm_to_px(15) - 1))
+            if code == CODE_QR:
+                box = face.crop((0, 0, mm_to_px(13.5), face.height))
+            else:
+                box = face.crop((0, 0, face.width, mm_to_px(7)))
+            ink = box.point(lambda v: 255 if v < 128 else 0).getbbox()
+            self.assertGreaterEqual(ink[2] - ink[0], min_w, code)
+
+    def test_fonts_scale_even_without_dejavu(self):
+        from inventory import labels
+
+        small, large = labels._font(10), labels._font(40)
+        self.assertGreater(
+            large.getbbox("#0042")[3] - large.getbbox("#0042")[1],
+            2 * (small.getbbox("#0042")[3] - small.getbbox("#0042")[1]),
+        )
+
     def test_compact_and_cable_default_to_barcode(self):
         self.assertEqual(LABEL_SIZES["30x20"].default_code, CODE_BARCODE)
         self.assertEqual(LABEL_SIZES["40x20"].default_code, CODE_BARCODE)

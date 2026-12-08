@@ -27,10 +27,10 @@ from inventory.labels import DPI
 # Dots across the T50 printhead (48 mm at 8 dots/mm).
 PRINTHEAD_DOTS = 384
 
-# Landscape pages wider than the head (the cable flag, 640 x 240) are rotated
-# so that their short side runs across the head. Pillow rotates
-# counter-clockwise, so +90 puts the right end of the PNG (the wrap tab) at the
-# leading edge. Flip to -90 if the die-cut turns out to run the other way.
+# Landscape pages wider than the head are rotated so that their short side runs
+# across the head (Pillow rotates counter-clockwise). All current layouts are
+# drawn in print orientation already, the cable flag included (45 mm wide, top =
+# leading edge), so this is only a safety net for custom PNGs.
 ROTATE_LANDSCAPE_DEGREES = 90
 
 PWG_SYNC = b"RaS2"

@@ -20,14 +20,41 @@ DEFAULT_SIZE_KEY = "40x30"
 CODE_QR = "qr"
 CODE_BARCODE = "barcode"
 
-_FONT_REGULAR = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-_FONT_BOLD = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+# First match wins: DejaVu on Debian/Ubuntu (fonts-dejavu-core) or Fedora
+# (dejavu-sans-fonts), then Liberation and Noto. Without any of them Pillow's own
+# scalable font is used; it lacks some symbols (→, ×), so install DejaVu.
+_FONT_CANDIDATES = {
+    False: (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
+    ),
+    True: (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/google-noto/NotoSans-Bold.ttf",
+    ),
+}
+
+
+def _font_path(bold: bool) -> Path | None:
+    return next((Path(p) for p in _FONT_CANDIDATES[bold] if Path(p).exists()), None)
+
+
+_FONT_REGULAR = _font_path(False)
+_FONT_BOLD = _font_path(True)
 
 # Inner inset, ~3× the previous values, so die-cut / head margins do not clip.
 MARGIN_LARGE_MM = 9.0
 MARGIN_MEDIUM_MM = 4.2
 MARGIN_COMPACT_MM = 3.6
-MARGIN_CABLE_MM = 2.7
+# The cable flag's faces are only 15 mm deep: keep the edge narrow so the code and
+# the type can be large. 1.5 mm is still a 4-module quiet zone at 3 dots/module.
+MARGIN_CABLE_MM = 1.5
 
 
 def mm_to_px(mm: float) -> int:
@@ -49,8 +76,6 @@ class LabelSize:
 
     @property
     def width_px(self) -> int:
-        if self.layout == "cable":
-            return mm_to_px(45) + mm_to_px(35)
         return mm_to_px(self.width_mm)
 
     @property
@@ -104,9 +129,9 @@ LABEL_SIZES: dict[str, LabelSize] = {
     "cable-flag": LabelSize(
         "cable-flag",
         "Cable flag",
-        "45 × 30 mm fold + wrap; barcode recommended",
+        "45 × 65 mm: two 45 × 15 mm faces + 35 mm tail; barcode recommended",
         "cable",
-        80,
+        45,
         30,
     ),
 }
@@ -116,19 +141,19 @@ LABEL_SIZE_LIST = tuple(LABEL_SIZES.values())
 # Picker silhouettes share one mm scale so 50×80 is larger than 40×30, not a thin bar.
 SIL_FIT_W_REM = 5.5
 SIL_FIT_H_REM = 4.0
+# Cable flag (width across the head x length along the tape), leading edge first
+# (feed order checked on the roll, 2026-12-07): a 45 x 30 mm printable flag,
+# folded in the middle into two 45 x 15 mm faces, then the 7 x 35 mm tail that
+# wraps round the cable. The page is the flag only: with the blank tail on it
+# (a full 65 mm page) the T50 pushed out a second label (tested 2026-12-08).
 CABLE_FLAG_MM = (45.0, 30.0)
-CABLE_TAB_MM = (35.0, 7.0)
+CABLE_FACE_MM = (45.0, 15.0)
+CABLE_TAB_MM = (7.0, 35.0)
 
 
 def silhouette_scale() -> float:
-    max_w = max(
-        CABLE_FLAG_MM[0] + CABLE_TAB_MM[0] if s.layout == "cable" else s.width_mm
-        for s in LABEL_SIZES.values()
-    )
-    max_h = max(
-        CABLE_FLAG_MM[1] if s.layout == "cable" else s.height_mm
-        for s in LABEL_SIZES.values()
-    )
+    max_w = max(s.width_mm for s in LABEL_SIZES.values())
+    max_h = max(s.height_mm for s in LABEL_SIZES.values())
     return min(SIL_FIT_W_REM / max_w, SIL_FIT_H_REM / max_h)
 
 
@@ -157,10 +182,13 @@ _PROBE.fontmode = "1"
 
 def _font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     path = _FONT_BOLD if bold else _FONT_REGULAR
-    try:
-        return ImageFont.truetype(str(path), max(1, size))
-    except OSError:
-        return ImageFont.load_default()
+    if path is not None:
+        try:
+            return ImageFont.truetype(str(path), max(1, size))
+        except OSError:
+            pass
+    # Scalable (Pillow >= 10.1), unlike the old fixed 11 px bitmap default.
+    return ImageFont.load_default(max(1, size))
 
 
 def _fit_font(text: str, max_width: int, max_px: int, *, bold: bool = False, min_px: int = 8):
@@ -178,9 +206,9 @@ def _fit_font(text: str, max_width: int, max_px: int, *, bold: bool = False, min
     return _font(best, bold=bold)
 
 
-def _qr(url: str, box_px: int, *, border: int | None = None) -> Image.Image:
+def _qr(url: str, box_px: int, *, border: int | None = None, error: str = "m") -> Image.Image:
     """Integer-module QR, centered in box_px so thermal dots stay aligned."""
-    qr = segno.make(url, error="m")
+    qr = segno.make(url, error=error)
     if border is None:
         # Small boxes: the label pad is the quiet zone; extra modules steal scan size.
         border = 2 if box_px >= mm_to_px(24) else 0
@@ -224,7 +252,8 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_width: int, max_lines:
         return []
     lines: list[str] = []
     current = ""
-    for word in words:
+    truncated = False
+    for i, word in enumerate(words):
         trial = word if not current else f"{current} {word}"
         if draw.textlength(trial, font=font) <= max_width:
             current = trial
@@ -233,16 +262,20 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_width: int, max_lines:
             lines.append(current)
         current = word
         if len(lines) == max_lines:
+            truncated = True
             break
     if current and len(lines) < max_lines:
         lines.append(current)
     if len(lines) == max_lines:
-        lines[-1] = _ellipsize(draw, lines[-1], font, max_width)
+        last = lines[-1] + (" …" if truncated else "")
+        lines[-1] = _ellipsize(draw, last, font, max_width)
     return lines[:max_lines]
 
 
-def _paste_qr(canvas: Image.Image, url: str, box: int, xy: tuple[int, int]) -> None:
-    canvas.paste(_qr(url, box), xy)
+def _paste_qr(
+    canvas: Image.Image, url: str, box: int, xy: tuple[int, int], *, error: str = "m"
+) -> None:
+    canvas.paste(_qr(url, box, error=error), xy)
 
 
 def _barcode_image(data: str, width: int, height: int) -> Image.Image:
@@ -519,75 +552,88 @@ def _paint_number_name(draw, s, width, height, title, subtitle, num_px, name_px)
 
 
 def _render_cable(url: str, title: str, number: str, *, code, barcode_data) -> Image.Image:
-    """45×30 mm flag (two 45×15 faces) plus 35×7 mm wrap tab on the right."""
-    body_w, body_h = mm_to_px(45), mm_to_px(30)
-    face_h = mm_to_px(15)
-    tab_w, tab_h = mm_to_px(35), mm_to_px(7)
-    canvas = Image.new("RGB", (body_w + tab_w, body_h), "white")
+    """The 45 × 30 mm flag in print orientation (top = leading edge, fits the head).
+
+    Face A, then face B turned 180° so both read upright once folded along the
+    middle. The printer feeds the blank 35 mm tail on its own.
+    """
+    size = LABEL_SIZES["cable-flag"]
+    canvas = Image.new("RGB", (size.width_px, size.height_px), "white")
+    face_w, face_h = mm_to_px(CABLE_FACE_MM[0]), mm_to_px(CABLE_FACE_MM[1])
     face = _cable_face(
-        url, title, number, body_w, face_h, code=code, barcode_data=barcode_data
+        url, title, number, face_w, face_h, code=code, barcode_data=barcode_data
     )
     canvas.paste(face, (0, 0))
     canvas.paste(face.rotate(180), (0, face_h))
     draw = ImageDraw.Draw(canvas)
-    y_fold = face_h
-    for x in range(0, body_w, 6):
-        draw.point((x, y_fold), fill=0)
-        draw.point((x + 1, y_fold), fill=0)
-    tab_inset = mm_to_px(1.0)
-    tab_y = (body_h - tab_h) // 2
-    draw.rectangle(
-        [
-            body_w + tab_inset,
-            tab_y + tab_inset,
-            body_w + tab_w - 1 - tab_inset,
-            tab_y + tab_h - 1 - tab_inset,
-        ],
-        outline=0,
-        width=1,
-    )
+    for x in range(0, face_w, 6):  # dotted fold line
+        draw.point((x, face_h), fill=0)
+        draw.point((x + 1, face_h), fill=0)
     return canvas
 
 
 def _cable_face(
     url: str, title: str, number: str, width: int, height: int, *, code, barcode_data
 ) -> Image.Image:
+    """One 45 × 15 mm face: as large a code and as large a type as the face allows."""
     face = Image.new("RGB", (width, height), "white")
     pad = mm_to_px(MARGIN_CABLE_MM)
+    inner_w = width - 2 * pad
+    inner_h = height - 2 * pad
     if code == CODE_BARCODE:
-        inner_w = width - 2 * pad
-        inner_h = height - 2 * pad
-        bar_h = max(mm_to_px(5), int(inner_h * 0.55))
+        # Bars across the whole face (3 dots per module for a short number),
+        # number and name underneath.
+        bar_h = mm_to_px(5.5)
         _paste_barcode(face, barcode_data, (pad, pad, inner_w, bar_h))
-        text_y = pad + bar_h + 1
+        text_y = pad + bar_h + mm_to_px(0.5)
         text_h = height - pad - text_y
-        if inner_w > 4 and text_h > 4:
-            face.paste(
-                _sharp_text_image(
-                    inner_w,
-                    text_h,
-                    lambda draw, s: _paint_number_name(
-                        draw, s, inner_w, text_h, title, number, 11, 9
-                    ),
-                ),
-                (pad, text_y),
-            )
-        return face
-    qr_box = min(height - 2 * pad, mm_to_px(11))
-    _paste_qr(face, url, qr_box, (pad, (height - qr_box) // 2))
-    x = pad + qr_box + mm_to_px(1)
-    text_w = width - x - pad
-    text_h = height - 2 * pad
-    if text_w > 4 and text_h > 4:
         face.paste(
             _sharp_text_image(
-                text_w,
+                inner_w,
                 text_h,
-                lambda draw, s: _paint_number_name(draw, s, text_w, text_h, title, number, 12, 11),
+                lambda draw, s: _paint_cable_text(
+                    draw, inner_w, text_h, title, number, num_px=26, name_px=19, name_lines=1
+                ),
             ),
-            (x, pad),
+            (pad, text_y),
         )
+        return face
+    # QR over the full face depth. Level L keeps short URLs at version 3, so the
+    # modules stay 3 dots (0.375 mm) wide instead of 2.
+    _paste_qr(face, url, inner_h, (pad, pad), error="l")
+    x = pad + inner_h + mm_to_px(1.5)
+    text_w = width - x - pad
+    face.paste(
+        _sharp_text_image(
+            text_w,
+            inner_h,
+            lambda draw, s: _paint_cable_text(
+                draw, text_w, inner_h, title, number, num_px=34, name_px=20, name_lines=3
+            ),
+        ),
+        (x, pad),
+    )
     return face
+
+
+def _paint_cable_text(draw, width, height, title, number, *, num_px, name_px, name_lines):
+    """Inventory number in bold, then as much of the name as fits below it."""
+    num_font = _fit_font(number, width, num_px, bold=True, min_px=12)
+    top = draw.textbbox((0, 0), number, font=num_font)
+    draw.text((0, -top[1]), number, font=num_font, fill=0)
+    y = top[3] - top[1] + mm_to_px(0.5)
+    if not title or title == number:
+        return
+    name_font = _font(name_px)
+    line_h = draw.textbbox((0, 0), "Hg", font=name_font)
+    line_h = line_h[3] - line_h[1] + 2
+    fits = min(name_lines, (height - y) // line_h)
+    if fits < 1:
+        return
+    for line in _wrap(draw, title, name_font, width, fits):
+        bbox = draw.textbbox((0, 0), line, font=name_font)
+        draw.text((0, y - bbox[1]), line, font=name_font, fill=0)
+        y += line_h
 
 
 def png_filename(stem: str, size: LabelSize, code: str = CODE_QR) -> str:

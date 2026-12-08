@@ -91,7 +91,9 @@ behind a hostname of its own.
 - Python 3.12 (Django 5.2)
 - Development: SQLite (created automatically)
 - Production: PostgreSQL 14+, `postgresql-contrib` (`pg_trgm`)
-- Label PNGs: DejaVu fonts (`fonts-dejavu-core` on Debian/Ubuntu)
+- Label PNGs: DejaVu fonts (`fonts-dejavu-core` on Debian/Ubuntu,
+  `dejavu-sans-fonts` on Fedora); Liberation or Noto Sans are used if DejaVu is
+  missing, and without any of them the type falls back to Pillow's own font
 - Production front: Apache with `ssl`, `headers`, `proxy`, `proxy_http`
 - Optional: campus LDAP (`ldaps://` or LDAP + STARTTLS)
 
@@ -682,8 +684,11 @@ Check connectivity and send a test label:
 ```
 
 Notes: the T50 head prints 48 mm of a 50 mm tape, so 50 × 80 labels lose 1 mm
-on each side (the layout already keeps a wider margin). Cable-flag labels are
-rotated so the 30 mm side runs across the head. Print darkness is a setting of
+on each side (the layout already keeps a wider margin). The cable flag is a
+45 × 65 mm die-cut fed flag first: two 45 × 15 mm faces (the second printed upside
+down so both read upright once folded), then a 35 mm tail. Only the 45 × 30 mm flag
+is sent, drawn in print orientation; the printer feeds the tail itself (a full
+65 mm page made it push out a second, blank label). Print darkness is a setting of
 `supvan-printer-app`, not of the job.
 
 ## CSV format

@@ -147,17 +147,17 @@ class PwgRasterTests(SimpleTestCase):
         self.assertEqual(rows[2:4], bytes([0x80 >> 3, 0x00]))
         self.assertEqual(rows[4:6], bytes([0x00, 0x80 >> 4]))
 
-    def test_cable_flag_is_rotated_to_run_along_the_tape(self):
+    def test_cable_flag_is_printed_as_drawn(self):
+        # 45 mm across the head, only the 30 mm flag along the tape: no rotation.
         size = LABEL_SIZES["cable-flag"]
         png = render_label_png("https://x.test/i/1/", "Cable", "#0007", "", size, code="barcode")
-        with Image.open(BytesIO(png)) as img:
-            self.assertGreater(img.width, PRINTHEAD_DOTS)
-            self.assertGreater(img.width, img.height)
         (hdr, rows, width, height, stride), = decode_pwg(png_to_pwg_raster([png]))
-        self.assertEqual((width, height), (size.height_px, size.width_px))
+        self.assertEqual((width, height), (size.width_px, size.height_px))
+        self.assertEqual((width, height), (360, 240))
         self.assertLessEqual(width, PRINTHEAD_DOTS)
-        ref, _w, _h = expected_bits(png, rotate=90)
+        ref, _w, _h = expected_bits(png)
         self.assertEqual(rows, ref)
+        self.assertIn(b"om_45x30mm", hdr)
 
     def test_large_label_is_not_rotated(self):
         size = LABEL_SIZES["50x80"]
@@ -343,3 +343,4 @@ class IppTransportTests(SimpleTestCase):
             ipp_print_job("ftp://x/", b"RaS2")
         with self.assertRaises(PrintError):
             ipp_print_job("ipp:///no-host", b"RaS2")
+

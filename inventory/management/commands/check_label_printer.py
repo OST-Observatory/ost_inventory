@@ -16,6 +16,12 @@ class Command(BaseCommand):
             default="40x30",
             help="label size key for --test-page (50x80, 40x30, 40x20, 30x20, cable-flag)",
         )
+        parser.add_argument(
+            "--code",
+            choices=("qr", "barcode"),
+            default=None,
+            help="code on the test label (default: the one recommended for the size)",
+        )
 
     def handle(self, *args, **options):
         from django.conf import settings
@@ -68,8 +74,10 @@ class Command(BaseCommand):
             "#0001",
             "OST / Test",
             size,
+            code=options["code"] or size.default_code,
             barcode_data="#0001",
         )
+
         try:
             result = ipp_print_job(
                 uri,
@@ -81,3 +89,4 @@ class Command(BaseCommand):
         except PrintError as exc:
             raise CommandError(str(exc)) from exc
         self.stdout.write(f"Test label sent: job #{result.job_id}, state {result.job_state}")
+

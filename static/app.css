@@ -1264,14 +1264,17 @@ form.add-inline > button {
 .label-sil-40x30 { width: 2rem; height: 1.5rem; }
 .label-sil-40x20 { width: 2rem; height: 1rem; }
 .label-sil-30x20 { width: 1.5rem; height: 1rem; }
+/* Cable flag in print orientation: 45 × 30 mm flag on top, 35 mm tail below. */
+.label-sil-cable { flex-direction: column; justify-content: center; align-items: flex-start; }
 .label-sil-flag {
   width: 2.25rem;
   height: 1.5rem;
 }
 .label-sil-tab {
-  width: 1.75rem;
-  height: 0.35rem;
-  border-left: 0;
+  width: 0.35rem;
+  height: 1.75rem;
+  margin-left: 0.95rem; /* centred under the 2.25rem flag */
+  border-top: 0;
 }
 .label-size-option:has(input:checked) .label-sil-body,
 .label-size-option:has(input:checked) .label-sil-flag,

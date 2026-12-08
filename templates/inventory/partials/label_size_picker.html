@@ -2,7 +2,7 @@
   {% for size in label_sizes %}
   <label class="label-size-option">
     <input type="radio" class="visually-hidden" name="label_size" value="{{ size.key }}" {% if size.key == selected_size %}checked{% endif %}>
-    <span class="label-sil" aria-hidden="true">
+    <span class="label-sil{% if size.layout == "cable" %} label-sil-cable{% endif %}" aria-hidden="true">
       {% if size.layout == "cable" %}
         <span class="label-sil-flag"></span>
         <span class="label-sil-tab"></span>

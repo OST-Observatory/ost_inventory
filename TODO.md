@@ -46,8 +46,6 @@ an option: supvan-printer-app has no CORS support and the app's CSP forbids it.
 - supvan-printer-app listens on all interfaces without authentication.
   Consider `SUPVAN_HOST=<LAN address>` and a firewall rule that admits only
   the Django server.
-- Cable-flag labels: rotation direction and tab position still need a test on
-  real 30 mm stock (`ROTATE_LANDSCAPE_DEGREES` in `inventory/printing.py`).
 - Upstream: the two local supvan-cups patches (`SUPVAN_BLOCK_BUFFERS`,
   `SUPVAN_MIRROR`) are uncommitted in `~/projects/supvan-cups` and worth a
   pull request to heeen/supvan-cups.
