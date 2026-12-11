@@ -2,6 +2,7 @@ from django import forms
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 from inventory.images import process_item_photo
 from inventory.validators import reject_newlines, validate_optional_email_or_text
@@ -51,10 +52,12 @@ def configure_room_place_fields(form, location=None):
     """Set up a form's `room` and `place` selects, preselecting `location`."""
     room = form.fields["room"]
     place = form.fields["place"]
-    room.queryset = Location.objects.filter(parent__isnull=True).order_by("name")
+    room.queryset = Location.objects.filter(parent__isnull=True).order_by(Lower("name"))
     room.label_from_instance = lambda obj: obj.name
     place.queryset = (
-        Location.objects.exclude(parent=None).select_related("parent").order_by("parent__name", "name")
+        Location.objects.exclude(parent=None)
+        .select_related("parent")
+        .order_by(Lower("parent__name"), Lower("name"))
     )
     place.label_from_instance = lambda obj: obj.name
     place.widget.attrs["data-room-select"] = form["room"].auto_id
@@ -573,7 +576,7 @@ class PlaceForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["room"].queryset = Location.objects.filter(parent__isnull=True).order_by(
-            "name"
+            Lower("name")
         )
         self.fields["room"].label_from_instance = lambda obj: obj.name
 

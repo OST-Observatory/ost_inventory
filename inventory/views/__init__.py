@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, F, OrderBy, Prefetch, Q
+from django.db.models.functions import Lower
 from django.db.models.deletion import ProtectedError
 from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -93,6 +94,7 @@ class SearchView(ReadRequiredMixin, ListView):
             container=self.request.GET.get("container", ""),
             on_loan=self.request.GET.get("on_loan") == "1",
             borrowed=self.request.GET.get("borrowed") == "1",
+            missing=self.request.GET.get("missing") == "1",
             include_inactive=self.request.GET.get("inactive") == "1"
             and user_can_see_inactive(self.request.user),
         )
@@ -111,8 +113,9 @@ class SearchView(ReadRequiredMixin, ListView):
         ctx["selected_container"] = self.request.GET.get("container", "")
         ctx["on_loan"] = self.request.GET.get("on_loan") == "1"
         ctx["borrowed"] = self.request.GET.get("borrowed") == "1"
+        ctx["missing"] = self.request.GET.get("missing") == "1"
         ctx["categories"] = Category.objects.all()
-        ctx["locations"] = Location.objects.all().select_related("parent")
+        ctx["location_groups"] = Location.grouped()
         ctx["projects"] = Project.objects.all()
         ctx["containers"] = active_containers()
         return ctx
@@ -600,8 +603,9 @@ def still_here(request, pk):
     if request.method != "POST":
         return HttpResponseBadRequest("POST required")
     item.last_seen_at = timezone.now()
+    item.missing_since = None
     item.updated_by = request.user
-    item.save(update_fields=["last_seen_at", "updated_by", "updated_at"])
+    item.save(update_fields=["last_seen_at", "missing_since", "updated_by", "updated_at"])
     hx = request.headers.get("HX-Request")
     if not hx:
         messages.success(request, "Marked as still here.")
@@ -609,6 +613,31 @@ def still_here(request, pk):
         item.open_loans = list(item.loans.filter(returned_at__isnull=True))
         item.open_borrowings = list(item.borrowings.filter(returned_at__isnull=True))
         return render(request, "inventory/partials/still_here_ok.html", {"item": item})
+    return redirect("inventory:item_detail", pk=pk)
+
+
+@write_required
+@require_POST
+def item_mark_missing(request, pk):
+    item = get_object_or_404(Item, pk=pk, is_active=True)
+    if not item.is_missing:
+        item.missing_since = timezone.now()
+        item.updated_by = request.user
+        item.save(update_fields=["missing_since", "updated_by", "updated_at"])
+    messages.warning(request, "Marked as missing. Use “Found it” once it turns up again.")
+    return redirect("inventory:item_detail", pk=pk)
+
+
+@write_required
+@require_POST
+def item_mark_found(request, pk):
+    item = get_object_or_404(Item, pk=pk)
+    if item.is_missing:
+        item.missing_since = None
+        item.last_seen_at = timezone.now()
+        item.updated_by = request.user
+        item.save(update_fields=["missing_since", "last_seen_at", "updated_by", "updated_at"])
+        messages.success(request, "No longer missing.")
     return redirect("inventory:item_detail", pk=pk)
 
 
@@ -732,11 +761,11 @@ class LocationListView(ReadRequiredMixin, ListView):
     context_object_name = "rooms"
 
     def get_queryset(self):
-        places = Location.objects.annotate(item_count=Count("items")).order_by("name")
+        places = Location.objects.annotate(item_count=Count("items")).order_by(Lower("name"))
         return (
             Location.objects.filter(parent__isnull=True)
             .prefetch_related(Prefetch("children", queryset=places))
-            .order_by("name")
+            .order_by(Lower("name"))
         )
 
     def get_context_data(self, **kwargs):
@@ -865,5 +894,5 @@ class LocationDetailView(ReadRequiredMixin, DetailView):
             .select_related("location", "location__parent", "project", "installed_in", "stored_in")
             .order_by("name")
         )
-        ctx["children"] = self.object.children.order_by("name")
+        ctx["children"] = self.object.children.order_by(Lower("name"))
         return ctx

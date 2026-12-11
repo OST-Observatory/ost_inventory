@@ -3,6 +3,8 @@
   <span class="chip chip-loaned">On loan</span>
 {% elif not item.is_active %}
   <span class="chip chip-inactive">Inactive</span>
+{% elif item.missing_since %}
+  <span class="chip chip-missing">Missing</span>
 {% elif item.open_borrowings %}
   <span class="chip chip-borrowed">Borrowed</span>
 {% else %}

@@ -1,5 +1,5 @@
 {% load display %}
-{% if q or selected_category or selected_location or selected_project or selected_container or on_loan or borrowed %}
+{% if q or selected_category or selected_location or selected_project or selected_container or on_loan or borrowed or missing %}
 <div class="filter-chips">
   {% if q %}
     <a class="chip-filter" href="?{% query_without 'q' %}">“{{ q }}” ×</a>
@@ -21,6 +21,9 @@
   {% endif %}
   {% if borrowed %}
     <a class="chip-filter" href="?{% query_without 'borrowed' %}">Borrowed ×</a>
+  {% endif %}
+  {% if missing %}
+    <a class="chip-filter" href="?{% query_without 'missing' %}">Missing ×</a>
   {% endif %}
 </div>
 {% endif %}

@@ -49,10 +49,18 @@
         <button type="button" class="outline secondary" data-clear-visible="locations">Clear</button>
       </div>
       <div class="label-list" data-filter-list="locations">
-        {% for loc in locations %}
-          <label data-filter-text="{{ loc.path_display }}">
-            <input type="checkbox" name="locations" value="{{ loc.pk }}"> {{ loc.path_display }}
-          </label>
+        {% for room, places in location_groups %}
+          <div class="label-group" data-filter-group>
+            <p class="label-group-title">{{ room.name }}</p>
+            <label data-filter-text="{{ room.name }}">
+              <input type="checkbox" name="locations" value="{{ room.pk }}"> {{ room.name }} <span class="muted">(room)</span>
+            </label>
+            {% for place in places %}
+            <label class="label-group-place" data-filter-text="{{ place.path_display }}">
+              <input type="checkbox" name="locations" value="{{ place.pk }}"> {{ place.name }}
+            </label>
+            {% endfor %}
+          </div>
         {% empty %}
           <p>No locations.</p>
         {% endfor %}

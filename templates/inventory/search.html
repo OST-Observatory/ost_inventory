@@ -26,17 +26,13 @@
         Location
         <select name="location">
           <option value="">All</option>
-          {% for loc in locations %}
-            <option value="{{ loc.pk }}" {% if selected_location == loc.pk|stringformat:"s" %}selected{% endif %}>{{ loc.path_display }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label>
-        Project
-        <select name="project">
-          <option value="">All</option>
-          {% for p in projects %}
-            <option value="{{ p.pk }}" {% if selected_project == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
+          {% for room, places in location_groups %}
+            <optgroup label="{{ room.name }}">
+              <option value="{{ room.pk }}" {% if selected_location == room.pk|stringformat:"s" %}selected{% endif %}>{% if places %}All in {{ room.name }}{% else %}{{ room.name }}{% endif %}</option>
+              {% for place in places %}
+                <option value="{{ place.pk }}" {% if selected_location == place.pk|stringformat:"s" %}selected{% endif %}>{{ place.name }}</option>
+              {% endfor %}
+            </optgroup>
           {% endfor %}
         </select>
       </label>
@@ -49,6 +45,15 @@
           {% endfor %}
         </select>
       </label>
+      <label>
+        Project
+        <select name="project">
+          <option value="">All</option>
+          {% for p in projects %}
+            <option value="{{ p.pk }}" {% if selected_project == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
       <label class="checkbox">
         <input type="checkbox" name="on_loan" value="1" {% if on_loan %}checked{% endif %}>
         On loan only
@@ -56,6 +61,10 @@
       <label class="checkbox">
         <input type="checkbox" name="borrowed" value="1" {% if borrowed %}checked{% endif %}>
         Borrowed only
+      </label>
+      <label class="checkbox">
+        <input type="checkbox" name="missing" value="1" {% if missing %}checked{% endif %}>
+        Missing only
       </label>
     </div>
     <p class="actions-row">

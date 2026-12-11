@@ -77,6 +77,9 @@ function bindLabelFilters() {
       var text = (label.getAttribute("data-filter-text") || "").toLowerCase();
       label.style.display = !q || text.indexOf(q) !== -1 ? "" : "none";
     });
+    list.querySelectorAll("[data-filter-group]").forEach(function (group) {
+      group.style.display = visibleLabels(group).length ? "" : "none";
+    });
   });
   form.addEventListener("click", function (event) {
     var selectBtn = event.target.closest("[data-select-visible]");

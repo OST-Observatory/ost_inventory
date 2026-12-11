@@ -72,8 +72,9 @@ def items_at_current(stocktake: Stocktake) -> QuerySet[Item]:
 def record_item_scan(stocktake: Stocktake, item: Item, user) -> StocktakeScan:
     now = timezone.now()
     item.last_seen_at = now
+    item.missing_since = None
     item.updated_by = user
-    item.save(update_fields=["last_seen_at", "updated_by", "updated_at"])
+    item.save(update_fields=["last_seen_at", "missing_since", "updated_by", "updated_at"])
     scan, _created = StocktakeScan.objects.update_or_create(
         stocktake=stocktake,
         item=item,
@@ -142,6 +143,7 @@ def classify_scans(stocktake: Stocktake) -> dict:
         "found_unlocated": found_unlocated,
         "unexpected": unexpected,
         "missing": missing,
+        "unmarked_missing": [item for item in missing if item.missing_since is None],
         "scan_count": len(scans),
         "expected_count": expected_items(stocktake).count(),
     }

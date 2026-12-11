@@ -191,18 +191,36 @@
 <section class="block-card">
   <h2>Not found</h2>
   {% if report.missing %}
+  {% with can_mark=stocktake.finished_at %}
+  {% if can_mark %}
+  <form method="post" action="{% url 'inventory:stocktake_mark_missing' stocktake.pk %}">
+    {% csrf_token %}
+    <p class="muted">Items you leave ticked are marked as missing. They lose the mark as soon as they are seen again.</p>
+  {% else %}
+  <p class="muted">Once the stocktake is finished, you can mark these items as missing.</p>
+  {% endif %}
   <table>
-    <thead><tr><th>#</th><th>Name</th><th>Location</th></tr></thead>
+    <thead><tr>{% if can_mark %}<th></th>{% endif %}<th>#</th><th>Name</th><th>Location</th></tr></thead>
     <tbody>
       {% for item in report.missing %}
       <tr>
+        {% if can_mark %}
+        <td>{% if not item.missing_since %}<input type="checkbox" name="items" value="{{ item.pk }}" checked aria-label="Mark {{ item.inventory_number }} as missing">{% endif %}</td>
+        {% endif %}
         <td><a href="{% url 'inventory:item_detail' item.pk %}"><span class="inv-badge">{{ item.inventory_number }}</span></a></td>
-        <td>{{ item.name }}</td>
+        <td>{{ item.name }}{% if item.missing_since %} <span class="chip chip-missing">Missing</span>{% endif %}</td>
         <td>{{ item.location.path_display }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  {% if can_mark %}
+    {% if report.unmarked_missing %}
+    <p class="actions-row"><button type="submit">Mark selected as missing</button></p>
+    {% endif %}
+  </form>
+  {% endif %}
+  {% endwith %}
   {% else %}
   <p class="muted">{% if stocktake.is_open %}Nothing missing yet — or nothing expected in this scope.{% else %}All expected items were scanned.{% endif %}</p>
   {% endif %}

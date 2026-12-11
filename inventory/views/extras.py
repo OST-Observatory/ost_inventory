@@ -102,7 +102,7 @@ def _selected_label_jobs(request):
 def _labels_form_context(request, extra=None):
     ctx = {
         "items": Item.objects.filter(is_active=True).order_by("name"),
-        "locations": Location.objects.select_related("parent").order_by("name"),
+        "location_groups": Location.grouped(),
         "label_sizes": LABEL_SIZE_LIST,
         "selected_size": request.session.get(LABEL_SIZE_SESSION_KEY, "40x30"),
         "selected_code": request.session.get(LABEL_CODE_SESSION_KEY)
@@ -131,6 +131,7 @@ def export_csv(request):
         container=request.GET.get("container", ""),
         on_loan=request.GET.get("on_loan") == "1",
         borrowed=request.GET.get("borrowed") == "1",
+        missing=request.GET.get("missing") == "1",
         include_inactive=request.GET.get("inactive") == "1" and user_can_see_inactive(request.user),
     ).annotate(
         borrowed_now=Exists(
@@ -151,6 +152,7 @@ def export_csv(request):
             "location_path",
             "is_container",
             "is_borrowed",
+            "missing_since",
             "stored_in",
             "installed_in",
             "categories",
@@ -171,6 +173,7 @@ def export_csv(request):
                 sanitize_csv_cell(item.location.path_display()),
                 "yes" if item.is_container else "",
                 "yes" if item.borrowed_now else "",
+                item.missing_since.isoformat() if item.missing_since else "",
                 sanitize_csv_cell(item.stored_in.inventory_number if item.stored_in_id else ""),
                 sanitize_csv_cell(item.installed_in.inventory_number if item.installed_in_id else ""),
                 sanitize_csv_cell(";".join(c.name for c in item.categories.all())),

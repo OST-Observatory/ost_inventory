@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -49,7 +50,7 @@ def stocktake_index(request):
         .select_related("scope_location", "scope_container")
         .order_by("-started_at")[:20]
     )
-    rooms = Location.objects.filter(parent__isnull=True).order_by("name")
+    rooms = Location.objects.filter(parent__isnull=True).order_by(Lower("name"))
     containers = Item.objects.filter(is_active=True, is_container=True).order_by("name", "pk")
     return render(
         request,
@@ -110,6 +111,34 @@ def stocktake_finish(request, pk):
     if request.session.get(SESSION_KEY) == stocktake.pk:
         set_active_stocktake(request, None)
     messages.success(request, "Stocktake finished.")
+    return redirect("inventory:stocktake_detail", pk=stocktake.pk)
+
+
+@write_required
+@require_POST
+def stocktake_mark_missing(request, pk):
+    """Mark the chosen not-found items of a finished stocktake as missing."""
+    stocktake = get_object_or_404(
+        Stocktake, pk=pk, started_by=request.user, finished_at__isnull=False
+    )
+    chosen = [raw for raw in request.POST.getlist("items") if raw.isdigit()]
+    scanned = stocktake.scans.values_list("item_id", flat=True)
+    marked = (
+        expected_items(stocktake)
+        .exclude(pk__in=scanned)
+        .filter(pk__in=chosen, missing_since__isnull=True)
+        .update(
+            missing_since=timezone.now(),
+            updated_by=request.user,
+            updated_at=timezone.now(),
+        )
+    )
+    if marked:
+        messages.warning(
+            request, f"Marked {marked} item{'s' if marked != 1 else ''} as missing."
+        )
+    else:
+        messages.info(request, "Select at least one item that is not yet marked as missing.")
     return redirect("inventory:stocktake_detail", pk=stocktake.pk)
 
 

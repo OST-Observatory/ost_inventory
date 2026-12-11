@@ -34,6 +34,7 @@ def filter_items(
     container="",
     on_loan=False,
     borrowed=False,
+    missing=False,
     include_inactive=False,
 ):
     """Filter items for search UI. SQLite: icontains; PostgreSQL: full-text + trigram."""
@@ -117,5 +118,8 @@ def filter_items(
         queryset = queryset.filter(
             Exists(Borrowing.objects.filter(item_id=OuterRef("pk"), returned_at__isnull=True))
         )
+
+    if missing:
+        queryset = queryset.filter(missing_since__isnull=False)
 
     return queryset

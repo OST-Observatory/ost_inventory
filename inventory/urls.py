@@ -18,6 +18,8 @@ from inventory.views import (
     item_host_lookup,
     item_install,
     item_move_contents,
+    item_mark_found,
+    item_mark_missing,
     item_merge,
     item_photo,
     item_quantity,
@@ -49,6 +51,7 @@ from inventory.views.stocktake import (
     stocktake_detail,
     stocktake_finish,
     stocktake_index,
+    stocktake_mark_missing,
     stocktake_move_here,
 )
 
@@ -67,6 +70,8 @@ urlpatterns = [
     path("containers/", ContainerListView.as_view(), name="containers"),
     path("items/<int:pk>/same-type/", item_same_type, name="item_same_type"),
     path("items/<int:pk>/merge/", item_merge, name="item_merge"),
+    path("items/<int:pk>/missing/", item_mark_missing, name="item_mark_missing"),
+    path("items/<int:pk>/found/", item_mark_found, name="item_mark_found"),
     path("items/<int:pk>/deactivate/", item_deactivate, name="item_deactivate"),
     path("items/<int:pk>/reactivate/", item_reactivate, name="item_reactivate"),
     path("items/<int:pk>/delete/", item_delete, name="item_delete"),
@@ -83,6 +88,11 @@ urlpatterns = [
     path("stocktake/", stocktake_index, name="stocktake"),
     path("stocktake/<int:pk>/", stocktake_detail, name="stocktake_detail"),
     path("stocktake/<int:pk>/finish/", stocktake_finish, name="stocktake_finish"),
+    path(
+        "stocktake/<int:pk>/mark-missing/",
+        stocktake_mark_missing,
+        name="stocktake_mark_missing",
+    ),
     path(
         "stocktake/<int:pk>/scans/<int:scan_id>/move/",
         stocktake_move_here,

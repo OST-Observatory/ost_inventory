@@ -62,7 +62,9 @@ class ItemAdmin(ImportExportModelAdmin):
         "is_active",
         "is_lent_display",
     )
-    list_filter = ("is_active", "is_container", "categories", "project", "location")
+    list_filter = (
+        "is_active", "is_container", "missing_since", "categories", "project", "location"
+    )
     search_fields = (
         "name", "notes", "installed_in__name", "stored_in__name"
     )

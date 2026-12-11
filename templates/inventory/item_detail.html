@@ -12,8 +12,9 @@
       {% if item.is_container %}<span class="chip chip-container">Container</span>{% endif %}
       {% if item.is_lent %}<span class="chip chip-loaned">On loan</span>{% endif %}
       {% if not item.is_active %}<span class="chip chip-inactive">Inactive</span>{% endif %}
+      {% if item.is_missing %}<span class="chip chip-missing">Missing</span>{% endif %}
       {% if borrowing %}<span class="chip chip-borrowed">Borrowed</span>{% endif %}
-      {% if item.is_active and not item.is_lent and not borrowing %}<span class="chip chip-available">Available</span>{% endif %}
+      {% if item.is_active and not item.is_lent and not borrowing and not item.is_missing %}<span class="chip chip-available">Available</span>{% endif %}
     </p>
   </header>
 
@@ -27,7 +28,14 @@
       </form>
       {% endwith %}
     {% endif %}
+    {% if can_write and item.is_missing %}
+    <form method="post" action="{% url 'inventory:item_mark_found' item.pk %}" class="inline">
+      {% csrf_token %}
+      <button type="submit" class="is-primary">Found it</button>
+    </form>
+    {% endif %}
     {% if can_write %}
+    {% if not item.is_missing %}
     <form method="post" action="{% url 'inventory:still_here' item.pk %}" class="inline"
           hx-post="{% url 'inventory:still_here' item.pk %}"
           hx-target="#last-seen"
@@ -36,6 +44,7 @@
       {% csrf_token %}
       <button type="submit"{% if not item.is_lent %} class="is-primary"{% endif %}>Still here</button>
     </form>
+    {% endif %}
     <a href="{% url 'inventory:item_edit' item.pk %}" role="button">Edit</a>
     <form method="post" action="{% url 'inventory:item_photo' item.pk %}" enctype="multipart/form-data"
           class="inline js-photo-capture"
@@ -75,6 +84,13 @@
         {% if item.is_active and not borrowing and not item.is_lent %}
         <p class="action-menu-label">Ownership</p>
         <button type="button" data-dialog-open="borrow-dialog">Mark as borrowed…</button>
+        {% endif %}
+        {% if item.is_active and not item.is_missing %}
+        <p class="action-menu-label">Status</p>
+        <form method="post" action="{% url 'inventory:item_mark_missing' item.pk %}">
+          {% csrf_token %}
+          <button type="submit">Mark as missing</button>
+        </form>
         {% endif %}
         <hr>
         {% if item.is_active %}
@@ -173,6 +189,10 @@
         <dd>{% for c in item.categories.all %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
         {% if item.project %}<dt>Project</dt><dd>{{ item.project.name }}</dd>{% endif %}
         {% if item.notes %}<dt>Notes</dt><dd>{{ item.notes|linebreaksbr }}</dd>{% endif %}
+        {% if item.is_missing %}
+        <dt>Missing since</dt>
+        <dd><time datetime="{{ item.missing_since|date:'c' }}">{{ item.missing_since|naturaltime }}</time> <span class="muted">({{ item.missing_since|date:"Y-m-d" }})</span></dd>
+        {% endif %}
         <dt>Last seen</dt>
         <dd><time id="last-seen" datetime="{{ item.last_seen_at|date:'c' }}">{% if item.last_seen_at %}{{ item.last_seen_at|naturaltime }}{% else %}Never{% endif %}</time></dd>
         <dt>Updated</dt><dd>{{ item.updated_at|naturaltime }} by {{ item.updated_by }}</dd>

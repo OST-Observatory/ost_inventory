@@ -56,6 +56,24 @@ class Location(models.Model):
             )
         return ids
 
+    @classmethod
+    def grouped(cls):
+        """[(room, [places])], rooms and places sorted case-insensitively."""
+        rooms = {}
+        places = []
+        for loc in cls.objects.all():
+            if loc.parent_id is None:
+                rooms[loc.pk] = (loc, [])
+            else:
+                places.append(loc)
+        for place in places:
+            if place.parent_id in rooms:
+                rooms[place.parent_id][1].append(place)
+        groups = sorted(rooms.values(), key=lambda group: group[0].name.casefold())
+        for _room, room_places in groups:
+            room_places.sort(key=lambda place: place.name.casefold())
+        return groups
+
     @property
     def is_room(self) -> bool:
         return self.parent_id is None
@@ -190,6 +208,11 @@ class Item(models.Model):
     categories = models.ManyToManyField(Category, blank=True, related_name="items")
     is_active = models.BooleanField(default=True)
     last_seen_at = models.DateTimeField(null=True, blank=True)
+    missing_since = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Set when the item could not be found; cleared when it is seen again.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(
         "accounts.User", on_delete=models.PROTECT, related_name="items_created"
@@ -209,10 +232,15 @@ class Item(models.Model):
             models.Index(fields=["installed_in"]),
             models.Index(fields=["unit_group"]),
             models.Index(fields=["stored_in"]),
+            models.Index(fields=["missing_since"]),
         ]
 
     def __str__(self):
         return f"{self.inventory_number} {self.name}"
+
+    @property
+    def is_missing(self) -> bool:
+        return self.missing_since is not None
 
     @property
     def inventory_number(self) -> str:
@@ -374,7 +402,8 @@ class Item(models.Model):
 
     def mark_seen(self):
         self.last_seen_at = timezone.now()
-        self.save(update_fields=["last_seen_at", "updated_at"])
+        self.missing_since = None
+        self.save(update_fields=["last_seen_at", "missing_since", "updated_at"])
 
     @transaction.atomic
     def split_off(self, quantity: int, user, *, location=None, installed_in=None):
