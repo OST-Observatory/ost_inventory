@@ -54,24 +54,29 @@
           {% endfor %}
         </select>
       </label>
-      <label class="checkbox">
-        <input type="checkbox" name="on_loan" value="1" {% if on_loan %}checked{% endif %}>
-        On loan only
-      </label>
-      <label class="checkbox">
-        <input type="checkbox" name="borrowed" value="1" {% if borrowed %}checked{% endif %}>
-        Borrowed only
-      </label>
-      <label class="checkbox">
-        <input type="checkbox" name="missing" value="1" {% if missing %}checked{% endif %}>
-        Missing only
-      </label>
     </div>
-    <p class="actions-row">
-      <button type="submit">Search</button>
-      <button type="button" class="secondary outline" data-dialog-open="scan-lookup-dialog">Scan label</button>
-      <a role="button" class="secondary outline" href="{% url 'inventory:export_csv' %}?{{ request.GET.urlencode }}">Export CSV</a>
-    </p>
+    <div class="search-options">
+      <fieldset class="filter-toggles">
+        <legend>Only</legend>
+        <label class="toggle-chip">
+          <input type="checkbox" name="on_loan" value="1" {% if on_loan %}checked{% endif %}>
+          On loan
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" name="borrowed" value="1" {% if borrowed %}checked{% endif %}>
+          Borrowed
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" name="missing" value="1" {% if missing %}checked{% endif %}>
+          Missing
+        </label>
+      </fieldset>
+      <div class="actions-row search-actions">
+        <button type="submit">Search</button>
+        <button type="button" class="secondary outline" data-dialog-open="scan-lookup-dialog">Scan label</button>
+        <a role="button" class="secondary outline" href="{% url 'inventory:export_csv' %}?{{ request.GET.urlencode }}">Export CSV</a>
+      </div>
+    </div>
   </form>
 </section>
 
